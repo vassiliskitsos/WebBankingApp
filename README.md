@@ -427,7 +427,49 @@ dotnet test WebBanking.Tests --filter "FullyQualifiedName~E2ETests"
 
 ---
 
-## 11. Παραδοτέο (checklist βαθμολογίας)
+## 11. Καταγραφή χρήσης AI
+
+Εδώ καταγράφεται κάθε χρήση εργαλείου AI που επηρέασε κώδικα, tests, τεκμηρίωση ή τη διαδικασία της ομάδας. Καταγράφονται και οι χρήσεις που απορρίφθηκαν. Μια χρήση εγκρίνεται μόνο αν το αποτέλεσμα το έλεγξε άνθρωπος και υπάρχει απόδειξη σε PR (review, tests, πράσινο CI).
+
+Κανόνες:
+
+- Μία γραμμή ανά χρήση, στο ίδιο PR με την αλλαγή.
+- **Έλεγχος:** τι έκανε ο άνθρωπος για να επαληθεύσει το αποτέλεσμα (ανάγνωση κώδικα, tests, εκτέλεση εντολών).
+- **Απόφαση:** `Εγκρίθηκε`, `Εγκρίθηκε με αλλαγές` ή `Απορρίφθηκε`. Οι δύο τελευταίες χρειάζονται αιτιολογία.
+- **Απόδειξη:** σύνδεσμος σε PR, commit ή σχόλιο review.
+- Τα commits που έγιναν με τη βοήθεια AI κρατούν το trailer `Co-authored-by` του εργαλείου.
+- Ποτέ μυστικά (`.env`, κωδικοί, tokens) σε prompts.
+
+### 11.1 Εργαλεία της ομάδας
+
+| Εργαλείο | Ποιος | Χρήση | Πώς ελέγχεται |
+|---|---|---|---|
+| Claude Code | Βασίλης, Πάνος | Υλοποίηση, tests, τεκμηρίωση | Ανάγνωση του diff, `dotnet test` τοπικά, review από άλλο μέλος |
+| Codex | Σάρα | Υλοποίηση και Playwright tests (π.χ. branch `codex/KAN-23-...`) | Ανάγνωση του diff, `dotnet test` τοπικά, review από άλλο μέλος |
+| Gemini | Θεοφανία | Υλοποίηση και tests | Ανάγνωση του diff, `dotnet test` τοπικά, review από άλλο μέλος |
+| GitHub Copilot Autofix | Πάνος | Μία διόρθωση στα e2e tests (`f94a640`) | Review στο PR #3 |
+| Jira MCP | Όλη η ομάδα | Ανάθεση και ενημέρωση tasks στο board KAN | Ο υπεύθυνος του task ελέγχει το board μετά από κάθε αλλαγή |
+| GitHub MCP | Όλη η ομάδα | Ανάγνωση και σχολιασμός PR κατά το review | Την έγκριση του PR την κάνει πάντα άνθρωπος |
+| CodeRabbit | Αυτόματα σε κάθε PR (#3–#28) | Πρώτο αυτόματο review | Ο συντάκτης του PR δέχεται ή απορρίπτει κάθε σχόλιο. Το merge απαιτεί έγκριση από μέλος της ομάδας |
+
+### 11.2 Αναλυτική καταγραφή
+
+| # | Ημερομηνία | Μέλος | Εργαλείο | Σκοπός | Prompt (σύνοψη) | Έλεγχος | Απόφαση | Απόδειξη |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 2026-11-18 | Πάνος | GitHub Copilot Autofix | Μοναδικός προσωρινός φάκελος publish για τα e2e tests (KAN-61) | _(συμπληρώνει ο Πάνος)_ | _(συμπληρώνει ο Πάνος)_ | _(συμπληρώνει ο Πάνος)_ | [`f94a640`](https://github.com/vassiliskitsos/WebBankingApp/commit/f94a640), [#3](https://github.com/vassiliskitsos/WebBankingApp/pull/3) |
+| 2 | 2026-11-22 | Θεοφανία | CodeRabbit | Review του typed `ApiClient` (S1-08). Σχόλιο «Critical»: ο auth-state provider δεν είχε καταχωρηθεί στο DI | — (αυτόματο review) | Διόρθωση με νέα tests στο `AuthTokenStoreAndLoginRenderTests` | Εγκρίθηκε | [σχόλιο](https://github.com/vassiliskitsos/WebBankingApp/pull/18#discussion_r4659946055), [`d866184`](https://github.com/vassiliskitsos/WebBankingApp/commit/d866184), [#18](https://github.com/vassiliskitsos/WebBankingApp/pull/18) |
+| 3 | 2026-11-25 | Σάρα | Codex | Playwright Register → Login → Accounts (KAN-23) | _(συμπληρώνει η Σάρα)_ | _(συμπληρώνει η Σάρα)_ | _(συμπληρώνει η Σάρα)_ | [#26](https://github.com/vassiliskitsos/WebBankingApp/pull/26) |
+| 4 | 2026-11-30 | Βασίλης | Claude Code | Πρώτο σχέδιο αυτής της ενότητας (KAN-63) | Καταγραφή χρήσης AI στο README, στα ελληνικά, με αποδείξεις από το git και τα PR | Σύγκριση κάθε γραμμής με το `git log` και τη λίστα PR | _Σε έλεγχο_ | PR του KAN-63 |
+| 5 | | Βασίλης | Claude Code | | | | | Πιθανά PR: [#6](https://github.com/vassiliskitsos/WebBankingApp/pull/6), [#12](https://github.com/vassiliskitsos/WebBankingApp/pull/12), [#23](https://github.com/vassiliskitsos/WebBankingApp/pull/23), [#24](https://github.com/vassiliskitsos/WebBankingApp/pull/24) |
+| 6 | | Πάνος | Claude Code | | | | | Πιθανά PR: [#3](https://github.com/vassiliskitsos/WebBankingApp/pull/3), [#9](https://github.com/vassiliskitsos/WebBankingApp/pull/9), [#10](https://github.com/vassiliskitsos/WebBankingApp/pull/10), [#17](https://github.com/vassiliskitsos/WebBankingApp/pull/17), [#19](https://github.com/vassiliskitsos/WebBankingApp/pull/19), [#20](https://github.com/vassiliskitsos/WebBankingApp/pull/20), [#21](https://github.com/vassiliskitsos/WebBankingApp/pull/21), [#27](https://github.com/vassiliskitsos/WebBankingApp/pull/27), [#28](https://github.com/vassiliskitsos/WebBankingApp/pull/28) |
+| 7 | | Σάρα | Codex | | | | | Πιθανά PR: [#5](https://github.com/vassiliskitsos/WebBankingApp/pull/5), [#13](https://github.com/vassiliskitsos/WebBankingApp/pull/13), [#14](https://github.com/vassiliskitsos/WebBankingApp/pull/14), [#15](https://github.com/vassiliskitsos/WebBankingApp/pull/15), [#25](https://github.com/vassiliskitsos/WebBankingApp/pull/25) |
+| 8 | | Θεοφανία | Gemini | | | | | Πιθανά PR: [#7](https://github.com/vassiliskitsos/WebBankingApp/pull/7), [#8](https://github.com/vassiliskitsos/WebBankingApp/pull/8), [#11](https://github.com/vassiliskitsos/WebBankingApp/pull/11), [#16](https://github.com/vassiliskitsos/WebBankingApp/pull/16), [#18](https://github.com/vassiliskitsos/WebBankingApp/pull/18), [#22](https://github.com/vassiliskitsos/WebBankingApp/pull/22) |
+
+Οι γραμμές 5–8 και τα κελιά _(συμπληρώνει …)_ τα συμπληρώνει κάθε μέλος για τις δικές του χρήσεις στο Sprint 1. Αν μια χρήση απορρίφθηκε, γράφεται κι αυτή, με την αιτιολογία.
+
+---
+
+## 12. Παραδοτέο (checklist βαθμολογίας)
 
 | Πεδίο | Μονάδες | Έτοιμο |
 |---|---|---|
@@ -448,7 +490,7 @@ dotnet test WebBanking.Tests --filter "FullyQualifiedName~E2ETests"
 
 ---
 
-## 12. Ανοιχτά θέματα
+## 13. Ανοιχτά θέματα
 
 | Θέμα | Τρέχουσα πρόταση | Σχόλιο |
 |---|---|---|
