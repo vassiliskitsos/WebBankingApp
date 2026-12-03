@@ -266,10 +266,9 @@ WebBankingApp/
 │   ├── Controllers/              # HTTP endpoints, μετατροπή Result → HTTP
 │   ├── Services/                 # Κανόνες εφαρμογής
 │   │   └── Interfaces/           # Interfaces repositories και UnitOfWork
-│   ├── Data/                     # AppDbContext, entities, repositories, migrations
-│   └── Common/                   # Result<T>, Error
+│   └── Data/                     # AppDbContext, entities, repositories, migrations
 ├── WebBanking.Client/            # Blazor WebAssembly
-├── WebBanking.Contracts/         # DTOs κοινά για client και API
+├── WebBanking.Contracts/         # DTOs, Result<T> και Error κοινά για client και API
 └── WebBanking.Tests/             # xUnit tests
     ├── Infrastructure/           # Κοινά fixtures: Testcontainers PostgreSQL, WebApplicationFactory, Playwright
     ├── Tests/                    # Integration tests
