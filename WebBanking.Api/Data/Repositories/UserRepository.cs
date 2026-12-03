@@ -2,9 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using WebBanking.Api.Data;
 using WebBanking.Api.Data.Entities;
-using WebBanking.Api.Repositories.Interfaces;
+using WebBanking.Api.Services.Interfaces;
 
-namespace WebBanking.Api.Repositories;
+namespace WebBanking.Api.Data.Repositories;
 
 public sealed class UserRepository(AppDbContext db)
     : IUserRepository

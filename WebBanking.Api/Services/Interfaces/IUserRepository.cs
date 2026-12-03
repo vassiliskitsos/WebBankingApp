@@ -1,6 +1,6 @@
 using WebBanking.Api.Data.Entities;
 
-namespace WebBanking.Api.Repositories.Interfaces;
+namespace WebBanking.Api.Services.Interfaces;
 
 public interface IUserRepository
 {

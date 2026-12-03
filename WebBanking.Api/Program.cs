@@ -11,10 +11,8 @@ using Scalar.AspNetCore;
 using WebBanking.Api.Data;
 using WebBanking.Api.Data.Entities;
 using WebBanking.Api.Data.Repositories;
-using WebBanking.Api.Repositories;
-using WebBanking.Api.Repositories.Interfaces;
-using WebBanking.Api.Services;
 using WebBanking.Api.Services.Interfaces;
+using WebBanking.Api.Services;
 
 // Load the repo-root .env (local dev only; real environment variables take precedence).
 Env.TraversePath().Load();
