@@ -17,4 +17,43 @@ public sealed class AccountRepository(AppDbContext db)
             .OrderBy(account => account.Id)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<Account?> GetOwnedAsync(
+        int accountId,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await db.Accounts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                account => account.Id == accountId && account.UserId == userId,
+                cancellationToken);
+    }
+
+    public async Task<Account?> GetByIbanAsync(
+        string iban,
+        CancellationToken cancellationToken = default)
+    {
+        var normalized = iban.Trim().ToUpperInvariant();
+
+        return await db.Accounts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                account => account.Iban.ToUpper() == normalized,
+                cancellationToken);
+    }
+
+    public async Task<Account?> GetForUpdateAsync(
+        int accountId,
+        CancellationToken cancellationToken = default)
+    {
+        return await db.Accounts
+            .FromSqlInterpolated($"SELECT * FROM \"Accounts\" WHERE \"Id\" = {accountId} FOR UPDATE")
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public void Update(Account account)
+    {
+        db.Accounts.Update(account);
+    }
 }
