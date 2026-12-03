@@ -47,9 +47,11 @@ public sealed class AccountRepository(AppDbContext db)
         int accountId,
         CancellationToken cancellationToken = default)
     {
-        return await db.Accounts
+        var results = await db.Accounts
             .FromSqlInterpolated($"SELECT * FROM \"Accounts\" WHERE \"Id\" = {accountId} FOR UPDATE")
-            .FirstOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+
+        return results.SingleOrDefault();
     }
 
     public void Update(Account account)
