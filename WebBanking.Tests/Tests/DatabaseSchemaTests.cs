@@ -31,8 +31,11 @@ public sealed class DatabaseSchemaTests : IClassFixture<PostgresFixture>, IAsync
 
         var pending = await db.Database.GetPendingMigrationsAsync();
 
+        var applied = await db.Database.GetAppliedMigrationsAsync();
+
         Assert.Empty(pending);
-        Assert.Contains(await db.Database.GetAppliedMigrationsAsync(), m => m.EndsWith("_InitialCreate"));
+        Assert.Contains(applied, m => m.EndsWith("_InitialCreate"));
+        Assert.Contains(applied, m => m.EndsWith("_AddBeneficiaries"));
     }
 
     [Fact]
