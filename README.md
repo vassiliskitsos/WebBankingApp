@@ -235,9 +235,72 @@ erDiagram
 | POST | `/api/beneficiaries` | Customer | Προσθήκη δικαιούχου | US-06 |
 | PUT | `/api/beneficiaries/{id}` | Customer | Επεξεργασία (μόνο δικού του) | US-06 |
 | DELETE | `/api/beneficiaries/{id}` | Customer | Διαγραφή (μόνο δικού του) | US-06 |
-| GET | `/api/admin/users` | Admin | Λίστα χρηστών | US-07 |
+| GET | `/api/admin/users?page=&pageSize=` | Admin | Σελιδοποιημένη λίστα χρηστών | US-07 |
 
 Οι κωδικοί απόκρισης ακολουθούν τον πίνακα του `Result` στην ενότητα 3.3.
+
+### 5.1 Συμβόλαιο Admin API — πρόταση προς συμφωνία (KAN-51)
+
+Η παρακάτω πρόταση ορίζει το λειτουργικό εύρος για τη διαχείριση χρηστών και λογαριασμών. Είναι το συμβόλαιο σχεδιασμού του KAN-51 και χρειάζεται επιβεβαίωση από το ζευγάρι της εργασίας πριν αρχίσουν τα επόμενα tickets.
+
+#### Επιτρεπόμενες ενέργειες
+
+- Προβολή σελιδοποιημένης λίστας χρηστών και λογαριασμών ενός συγκεκριμένου χρήστη.
+- Αλλαγή ρόλου χρήστη μεταξύ `Customer` και `Admin`.
+- Άνοιγμα νέου λογαριασμού για υπάρχοντα χρήστη. Το υπόλοιπο αρχικοποιείται πάντα σε `0.00`.
+- Δεν υποστηρίζονται διαγραφή χρηστών/λογαριασμών, κλείσιμο λογαριασμού ή απευθείας αλλαγή υπολοίπου. Οι μεταβολές υπολοίπου πρέπει να προκύπτουν από συναλλαγές.
+
+#### Endpoints και DTOs
+
+| Μέθοδος | Διαδρομή | Request | Επιτυχής απόκριση | Σφάλματα |
+|---|---|---|---|---|
+| `GET` | `/api/admin/users?page=1&pageSize=20` | — | `200 OK`, `PagedResponse<AdminUserDto>` | `401`, `403`, `400` |
+| `GET` | `/api/admin/users/{userId}` | — | `200 OK`, `AdminUserDto` | `401`, `403`, `404` |
+| `GET` | `/api/admin/users/{userId}/accounts?page=1&pageSize=20` | — | `200 OK`, `PagedResponse<AccountDto>` | `401`, `403`, `404`, `400` |
+| `PATCH` | `/api/admin/users/{userId}/role` | `ChangeUserRoleRequest` | `200 OK`, `AdminUserDto` | `401`, `403`, `404`, `400`, `409` |
+| `POST` | `/api/admin/users/{userId}/accounts` | `CreateAccountRequest` | `201 Created`, `AccountDto` | `401`, `403`, `404`, `400`, `409` |
+
+Τα JSON πεδία είναι camelCase. Τα DTOs ορίζονται ως εξής:
+
+```text
+AdminUserDto          { id: int, username: string, role: "Customer" | "Admin", accountCount: int }
+ChangeUserRoleRequest { role: "Customer" | "Admin" }
+CreateAccountRequest  { iban: string, currency: string }
+AccountDto            { id: int, iban: string, balance: decimal, currency: string }
+PagedResponse<T>      { items: T[], page: int, pageSize: int, totalCount: int }
+```
+
+`AdminUserDto` και `AccountDto` είναι response DTOs. Το `AdminUserDto` δεν περιλαμβάνει ποτέ `PasswordHash`. Το `ChangeUserRoleRequest` περιέχει μόνο τον νέο ρόλο· το `userId`-στόχος βρίσκεται στη διαδρομή. Το `CreateAccountRequest` περιέχει IBAN και κωδικό νομίσματος ISO 4217· δεν δέχεται `userId` ή αρχικό υπόλοιπο από το body. Το υπάρχον `AccountDto` και `PagedResponse<T>` επαναχρησιμοποιούνται.
+
+Για λίστες, το `page` αρχίζει από το `1` και το `pageSize` είναι από `1` έως `100`. Αν λείπουν τα query parameters, ισχύουν `page=1` και `pageSize=20`. Αποδεκτές τιμές role στο JSON είναι μόνο τα ονόματα `Customer` και `Admin`, όχι αριθμητικές τιμές.
+
+| Περίπτωση | HTTP αποτέλεσμα |
+|---|---|
+| Λανθασμένο paging, body, role, IBAN ή currency | `400 Bad Request` |
+| `userId` που δεν υπάρχει | `404 Not Found` |
+| IBAN που υπάρχει ήδη | `409 Conflict` |
+| Αλλαγή που θα αφαιρούσε τον ρόλο από τον τελευταίο Admin ή θα υποβάθμιζε τον ίδιο τον Admin που εκτελεί το αίτημα | `409 Conflict` |
+
+Όλα τα σφάλματα επιστρέφουν το κοινό `Error` contract (`type`, `message`) χωρίς ευαίσθητα στοιχεία. Το `ErrorType` αντιστοιχεί στους HTTP κωδικούς της ενότητας 3.3.
+
+#### Κριτήρια πρόσβασης (RBAC)
+
+Οι παρακάτω περιπτώσεις ισχύουν για κάθε διαδρομή `/api/admin/*` και ελέγχονται στο API, ανεξάρτητα από το αν η UI εμφανίζει ή αποκρύπτει τη σελίδα διαχείρισης:
+
+| Κατάσταση αιτήματος | Αναμενόμενο αποτέλεσμα |
+|---|---|
+| Χωρίς JWT ή με άκυρο/ληγμένο JWT | `401 Unauthorized` |
+| Έγκυρο JWT με ρόλο `Customer` | `403 Forbidden` |
+| Έγκυρο JWT με ρόλο `Admin` και έγκυρο αίτημα | Η ενέργεια εκτελείται με `200 OK` ή `201 Created` |
+| Έγκυρο JWT με ρόλο `Admin`, αλλά ανύπαρκτο `userId` | `404 Not Found` |
+| Έγκυρο JWT με ρόλο `Admin`, αλλά μη έγκυρο body ή paging | `400 Bad Request` |
+| Έγκυρο JWT με ρόλο `Admin`, αλλά σύγκρουση μοναδικού IBAN ή προστασίας τελευταίου Admin | `409 Conflict` |
+
+Η ταυτότητα του ενεργού χρήστη προέρχεται αποκλειστικά από τα επαληθευμένα JWT claims. Το `userId` στη διαδρομή δηλώνει τον χρήστη-στόχο και ελέγχεται από το service. Δεν γίνεται δεκτό `userId` από το body για να καθοριστεί ο ενεργός Admin. Κάθε endpoint πρέπει να έχει `[Authorize(Roles = "Admin")]`.
+
+#### Επιβεβαίωση πριν από τα επόμενα tickets
+
+Το ζευγάρι επιβεβαιώνει το παραπάνω MVP συμβόλαιο ή καταγράφει συγκεκριμένες αλλαγές εδώ πριν ξεκινήσουν τα KAN-52, KAN-53, KAN-54 και KAN-55. Το KAN-51 αφορά σχεδιασμό και τεκμηρίωση· οι διαδρομές παραπάνω δεν δηλώνουν ότι έχουν ήδη υλοποιηθεί.
 
 ---
 
