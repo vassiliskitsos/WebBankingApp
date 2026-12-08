@@ -21,6 +21,9 @@ public sealed class BeneficiaryConfiguration : IEntityTypeConfiguration<Benefici
 
         builder.HasIndex(b => b.UserId);
 
+        builder.HasIndex(b => new { b.UserId, b.Iban })
+            .IsUnique();
+
         builder.HasOne(b => b.User)
             .WithMany(u => u.Beneficiaries)
             .HasForeignKey(b => b.UserId)

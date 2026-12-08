@@ -35,6 +35,12 @@ public partial class AddBeneficiaries : Migration
             name: "IX_Beneficiaries_UserId",
             table: "Beneficiaries",
             column: "UserId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Beneficiaries_UserId_Iban",
+            table: "Beneficiaries",
+            columns: new[] { "UserId", "Iban" },
+            unique: true);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)

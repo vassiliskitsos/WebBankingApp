@@ -88,6 +88,9 @@ namespace WebBanking.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("UserId", "Iban")
+                        .IsUnique();
+
                     b.HasIndex("UserId");
 
                     b.ToTable("Beneficiaries");
