@@ -1,4 +1,4 @@
-namespace WebBanking.Api.Repositories;
+namespace WebBanking.Api.Data.Repositories;
 
 public sealed class DuplicateUsernameException
     : Exception

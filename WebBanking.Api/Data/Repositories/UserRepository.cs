@@ -2,12 +2,22 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using WebBanking.Api.Data;
 using WebBanking.Api.Data.Entities;
+using WebBanking.Api.Services.Interfaces;
 
-namespace WebBanking.Api.Repositories;
+namespace WebBanking.Api.Data.Repositories;
 
 public sealed class UserRepository(AppDbContext db)
     : IUserRepository
 {
+    public Task<User?> GetByUsernameAsync(
+        string username,
+        CancellationToken cancellationToken = default)
+    {
+        return db.Users.SingleOrDefaultAsync(
+            user => user.Username == username,
+            cancellationToken);
+    }
+
     public Task<bool> UsernameExistsAsync(
         string username,
         CancellationToken cancellationToken = default)

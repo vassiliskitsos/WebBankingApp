@@ -1,9 +1,13 @@
 using WebBanking.Api.Data.Entities;
 
-namespace WebBanking.Api.Repositories;
+namespace WebBanking.Api.Services.Interfaces;
 
 public interface IUserRepository
 {
+    Task<User?> GetByUsernameAsync(
+        string username,
+        CancellationToken cancellationToken = default);
+
     Task<bool> UsernameExistsAsync(
         string username,
         CancellationToken cancellationToken = default);
