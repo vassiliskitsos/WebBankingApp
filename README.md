@@ -99,6 +99,8 @@ public readonly record struct Result<T>(T? Value, Error? Error)
 | `Conflict` | `409 Conflict` |
 | `Unprocessable` (π.χ. ανεπαρκές υπόλοιπο) | `422 Unprocessable Entity` |
 
+Το `Error` είναι το εσωτερικό συμβόλαιο του `Result<T>`. Στις HTTP αποκρίσεις, οι controllers επιστρέφουν ενιαίο JSON σώμα `{ "message": "..." }`· ο τύπος σφάλματος εκφράζεται από το HTTP status και δεν επαναλαμβάνεται ως πεδίο `type`.
+
 Ο ίδιος τύπος `Result<T>` χρησιμοποιείται και στο frontend. Το `ApiClient` επιστρέφει `Result<T>`, οπότε η UI χειρίζεται τα σφάλματα με τον ίδιο τρόπο.
 
 ### 3.4 Repository pattern
@@ -237,7 +239,7 @@ erDiagram
 | DELETE | `/api/beneficiaries/{id}` | Customer | Διαγραφή (μόνο δικού του) | US-06 |
 | GET | `/api/admin/users?page=&pageSize=` | Admin | Σελιδοποιημένη λίστα χρηστών | US-07 |
 
-Οι κωδικοί απόκρισης ακολουθούν τον πίνακα του `Result` στην ενότητα 3.3.
+Το πλήρες προτεινόμενο συμβόλαιο των admin routes βρίσκεται στην [ενότητα 5.1](#51-συμβόλαιο-admin-api--πρόταση-προς-συμφωνία-kan-51). Οι κωδικοί απόκρισης ακολουθούν τον πίνακα του `Result` στην ενότητα 3.3.
 
 ### 5.1 Συμβόλαιο Admin API — πρόταση προς συμφωνία (KAN-51)
 
@@ -256,9 +258,9 @@ erDiagram
 |---|---|---|---|---|
 | `GET` | `/api/admin/users?page=1&pageSize=20` | — | `200 OK`, `PagedResponse<AdminUserDto>` | `401`, `403`, `400` |
 | `GET` | `/api/admin/users/{userId}` | — | `200 OK`, `AdminUserDto` | `401`, `403`, `404` |
-| `GET` | `/api/admin/users/{userId}/accounts?page=1&pageSize=20` | — | `200 OK`, `PagedResponse<AccountDto>` | `401`, `403`, `404`, `400` |
+| `GET` | `/api/admin/users/{userId}/accounts?page=1&pageSize=20` | — | `200 OK`, `PagedResponse<AdminAccountDto>` | `401`, `403`, `404`, `400` |
 | `PATCH` | `/api/admin/users/{userId}/role` | `ChangeUserRoleRequest` | `200 OK`, `AdminUserDto` | `401`, `403`, `404`, `400`, `409` |
-| `POST` | `/api/admin/users/{userId}/accounts` | `CreateAccountRequest` | `201 Created`, `AccountDto` | `401`, `403`, `404`, `400`, `409` |
+| `POST` | `/api/admin/users/{userId}/accounts` | `CreateAccountRequest` | `201 Created`, `AdminAccountDto` | `401`, `403`, `404`, `400`, `409` |
 
 Τα JSON πεδία είναι camelCase. Τα DTOs ορίζονται ως εξής:
 
@@ -266,11 +268,11 @@ erDiagram
 AdminUserDto          { id: int, username: string, role: "Customer" | "Admin", accountCount: int }
 ChangeUserRoleRequest { role: "Customer" | "Admin" }
 CreateAccountRequest  { iban: string, currency: string }
-AccountDto            { id: int, iban: string, balance: decimal, currency: string }
+AdminAccountDto       { id: int, iban: string, currency: string }
 PagedResponse<T>      { items: T[], page: int, pageSize: int, totalCount: int }
 ```
 
-`AdminUserDto` και `AccountDto` είναι response DTOs. Το `AdminUserDto` δεν περιλαμβάνει ποτέ `PasswordHash`. Το `ChangeUserRoleRequest` περιέχει μόνο τον νέο ρόλο· το `userId`-στόχος βρίσκεται στη διαδρομή. Το `CreateAccountRequest` περιέχει IBAN και κωδικό νομίσματος ISO 4217· δεν δέχεται `userId` ή αρχικό υπόλοιπο από το body. Το υπάρχον `AccountDto` και `PagedResponse<T>` επαναχρησιμοποιούνται.
+`AdminUserDto` και `AdminAccountDto` είναι response DTOs. Το `AdminUserDto` δεν περιλαμβάνει ποτέ `PasswordHash`. Το `AdminAccountDto` δεν περιλαμβάνει υπόλοιπο· οι admin λίστες εκθέτουν μόνο τα στοιχεία που χρειάζονται για την αναγνώριση του λογαριασμού. Το `ChangeUserRoleRequest` περιέχει μόνο τον νέο ρόλο· το `userId`-στόχος βρίσκεται στη διαδρομή. Το `CreateAccountRequest` περιέχει IBAN και κωδικό νομίσματος ISO 4217· δεν δέχεται `userId` ή αρχικό υπόλοιπο από το body. Το `AccountDto` παραμένει για τις customer routes. Το κοινό `PagedResponse<T>` βρίσκεται στο `WebBanking.Contracts.Common` και επαναχρησιμοποιείται από όλες τις λίστες.
 
 Για λίστες, το `page` αρχίζει από το `1` και το `pageSize` είναι από `1` έως `100`. Αν λείπουν τα query parameters, ισχύουν `page=1` και `pageSize=20`. Αποδεκτές τιμές role στο JSON είναι μόνο τα ονόματα `Customer` και `Admin`, όχι αριθμητικές τιμές.
 
@@ -279,9 +281,11 @@ PagedResponse<T>      { items: T[], page: int, pageSize: int, totalCount: int }
 | Λανθασμένο paging, body, role, IBAN ή currency | `400 Bad Request` |
 | `userId` που δεν υπάρχει | `404 Not Found` |
 | IBAN που υπάρχει ήδη | `409 Conflict` |
-| Αλλαγή που θα αφαιρούσε τον ρόλο από τον τελευταίο Admin ή θα υποβάθμιζε τον ίδιο τον Admin που εκτελεί το αίτημα | `409 Conflict` |
+| Αλλαγή που θα αφαιρούσε τον ρόλο από τον τελευταίο Admin | `409 Conflict` |
 
-Όλα τα σφάλματα επιστρέφουν το κοινό `Error` contract (`type`, `message`) χωρίς ευαίσθητα στοιχεία. Το `ErrorType` αντιστοιχεί στους HTTP κωδικούς της ενότητας 3.3.
+Ένας Admin μπορεί να υποβαθμίσει τον δικό του λογαριασμό εφόσον παραμείνει τουλάχιστον ένας άλλος Admin. Το invariant είναι να υπάρχει πάντα τουλάχιστον ένας Admin.
+
+Τα HTTP error responses έχουν ενιαίο JSON σχήμα `{ "message": "..." }` χωρίς ευαίσθητα στοιχεία. Το `ErrorType` του εσωτερικού `Result` αντιστοιχεί στον HTTP status της ενότητας 3.3 και δεν περιλαμβάνεται στο response body.
 
 #### Κριτήρια πρόσβασης (RBAC)
 
@@ -330,7 +334,7 @@ WebBankingApp/
 │   ├── Services/                 # Κανόνες εφαρμογής
 │   │   └── Abstractions/         # Interfaces repositories και UnitOfWork
 │   ├── Data/                     # AppDbContext, entities, repositories, migrations
-│   └── Common/                   # Result<T>, Error
+│   └── Common/                   # Result<T>, Error, PagedResponse<T>
 ├── WebBanking.Client/            # Blazor WebAssembly
 ├── WebBanking.Contracts/         # DTOs κοινά για client και API
 └── WebBanking.Tests/             # xUnit tests

@@ -1,4 +1,4 @@
-namespace WebBanking.Contracts.Transfers;
+namespace WebBanking.Contracts.Common;
 
 public sealed record PagedResponse<T>(
     IReadOnlyList<T> Items,
