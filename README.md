@@ -99,6 +99,8 @@ public readonly record struct Result<T>(T? Value, Error? Error)
 | `Conflict` | `409 Conflict` |
 | `Unprocessable` (π.χ. ανεπαρκές υπόλοιπο) | `422 Unprocessable Entity` |
 
+Το `Error` είναι το εσωτερικό συμβόλαιο του `Result<T>`. Στις HTTP αποκρίσεις, οι controllers επιστρέφουν ενιαίο JSON σώμα `{ "message": "..." }`· ο τύπος σφάλματος εκφράζεται από το HTTP status και δεν επαναλαμβάνεται ως πεδίο `type`.
+
 Ο ίδιος τύπος `Result<T>` χρησιμοποιείται και στο frontend. Το `ApiClient` επιστρέφει `Result<T>`, οπότε η UI χειρίζεται τα σφάλματα με τον ίδιο τρόπο.
 
 ### 3.4 Repository pattern
@@ -235,9 +237,74 @@ erDiagram
 | POST | `/api/beneficiaries` | Customer | Προσθήκη δικαιούχου | US-06 |
 | PUT | `/api/beneficiaries/{id}` | Customer | Επεξεργασία (μόνο δικού του) | US-06 |
 | DELETE | `/api/beneficiaries/{id}` | Customer | Διαγραφή (μόνο δικού του) | US-06 |
-| GET | `/api/admin/users` | Admin | Λίστα χρηστών | US-07 |
+| GET | `/api/admin/users?page=&pageSize=` | Admin | Σελιδοποιημένη λίστα χρηστών | US-07 |
 
-Οι κωδικοί απόκρισης ακολουθούν τον πίνακα του `Result` στην ενότητα 3.3.
+Το πλήρες προτεινόμενο συμβόλαιο των admin routes βρίσκεται στην [ενότητα 5.1](#51-συμβόλαιο-admin-api--πρόταση-προς-συμφωνία-kan-51). Οι κωδικοί απόκρισης ακολουθούν τον πίνακα του `Result` στην ενότητα 3.3.
+
+### 5.1 Συμβόλαιο Admin API — πρόταση προς συμφωνία (KAN-51)
+
+Η παρακάτω πρόταση ορίζει το λειτουργικό εύρος για τη διαχείριση χρηστών και λογαριασμών. Είναι το συμβόλαιο σχεδιασμού του KAN-51 και χρειάζεται επιβεβαίωση από το ζευγάρι της εργασίας πριν αρχίσουν τα επόμενα tickets.
+
+#### Επιτρεπόμενες ενέργειες
+
+- Προβολή σελιδοποιημένης λίστας χρηστών και λογαριασμών ενός συγκεκριμένου χρήστη.
+- Αλλαγή ρόλου χρήστη μεταξύ `Customer` και `Admin`.
+- Άνοιγμα νέου λογαριασμού για υπάρχοντα χρήστη. Το υπόλοιπο αρχικοποιείται πάντα σε `0.00`.
+- Δεν υποστηρίζονται διαγραφή χρηστών/λογαριασμών, κλείσιμο λογαριασμού ή απευθείας αλλαγή υπολοίπου. Οι μεταβολές υπολοίπου πρέπει να προκύπτουν από συναλλαγές.
+
+#### Endpoints και DTOs
+
+| Μέθοδος | Διαδρομή | Request | Επιτυχής απόκριση | Σφάλματα |
+|---|---|---|---|---|
+| `GET` | `/api/admin/users?page=1&pageSize=20` | — | `200 OK`, `PagedResponse<AdminUserDto>` | `401`, `403`, `400` |
+| `GET` | `/api/admin/users/{userId}` | — | `200 OK`, `AdminUserDto` | `401`, `403`, `404` |
+| `GET` | `/api/admin/users/{userId}/accounts?page=1&pageSize=20` | — | `200 OK`, `PagedResponse<AdminAccountDto>` | `401`, `403`, `404`, `400` |
+| `PATCH` | `/api/admin/users/{userId}/role` | `ChangeUserRoleRequest` | `200 OK`, `AdminUserDto` | `401`, `403`, `404`, `400`, `409` |
+| `POST` | `/api/admin/users/{userId}/accounts` | `CreateAccountRequest` | `201 Created`, `AdminAccountDto` | `401`, `403`, `404`, `400`, `409` |
+
+Τα JSON πεδία είναι camelCase. Τα DTOs ορίζονται ως εξής:
+
+```text
+AdminUserDto          { id: int, username: string, role: "Customer" | "Admin", accountCount: int }
+ChangeUserRoleRequest { role: "Customer" | "Admin" }
+CreateAccountRequest  { iban: string, currency: string }
+AdminAccountDto       { id: int, iban: string, currency: string }
+PagedResponse<T>      { items: T[], page: int, pageSize: int, totalCount: int }
+```
+
+`AdminUserDto` και `AdminAccountDto` είναι response DTOs. Το `AdminUserDto` δεν περιλαμβάνει ποτέ `PasswordHash`. Το `AdminAccountDto` δεν περιλαμβάνει υπόλοιπο· οι admin λίστες εκθέτουν μόνο τα στοιχεία που χρειάζονται για την αναγνώριση του λογαριασμού. Το `ChangeUserRoleRequest` περιέχει μόνο τον νέο ρόλο· το `userId`-στόχος βρίσκεται στη διαδρομή. Το `CreateAccountRequest` περιέχει IBAN και κωδικό νομίσματος ISO 4217· δεν δέχεται `userId` ή αρχικό υπόλοιπο από το body. Το `AccountDto` παραμένει για τις customer routes. Το κοινό `PagedResponse<T>` βρίσκεται στο `WebBanking.Contracts.Common` και επαναχρησιμοποιείται από όλες τις λίστες.
+
+Για λίστες, το `page` αρχίζει από το `1` και το `pageSize` είναι από `1` έως `100`. Αν λείπουν τα query parameters, ισχύουν `page=1` και `pageSize=20`. Αποδεκτές τιμές role στο JSON είναι μόνο τα ονόματα `Customer` και `Admin`, όχι αριθμητικές τιμές.
+
+| Περίπτωση | HTTP αποτέλεσμα |
+|---|---|
+| Λανθασμένο paging, body, role, IBAN ή currency | `400 Bad Request` |
+| `userId` που δεν υπάρχει | `404 Not Found` |
+| IBAN που υπάρχει ήδη | `409 Conflict` |
+| Αλλαγή που θα αφαιρούσε τον ρόλο από τον τελευταίο Admin | `409 Conflict` |
+
+Ένας Admin μπορεί να υποβαθμίσει τον δικό του λογαριασμό εφόσον παραμείνει τουλάχιστον ένας άλλος Admin. Το invariant είναι να υπάρχει πάντα τουλάχιστον ένας Admin.
+
+Τα HTTP error responses έχουν ενιαίο JSON σχήμα `{ "message": "..." }` χωρίς ευαίσθητα στοιχεία. Το `ErrorType` του εσωτερικού `Result` αντιστοιχεί στον HTTP status της ενότητας 3.3 και δεν περιλαμβάνεται στο response body.
+
+#### Κριτήρια πρόσβασης (RBAC)
+
+Οι παρακάτω περιπτώσεις ισχύουν για κάθε διαδρομή `/api/admin/*` και ελέγχονται στο API, ανεξάρτητα από το αν η UI εμφανίζει ή αποκρύπτει τη σελίδα διαχείρισης:
+
+| Κατάσταση αιτήματος | Αναμενόμενο αποτέλεσμα |
+|---|---|
+| Χωρίς JWT ή με άκυρο/ληγμένο JWT | `401 Unauthorized` |
+| Έγκυρο JWT με ρόλο `Customer` | `403 Forbidden` |
+| Έγκυρο JWT με ρόλο `Admin` και έγκυρο αίτημα | Η ενέργεια εκτελείται με `200 OK` ή `201 Created` |
+| Έγκυρο JWT με ρόλο `Admin`, αλλά ανύπαρκτο `userId` | `404 Not Found` |
+| Έγκυρο JWT με ρόλο `Admin`, αλλά μη έγκυρο body ή paging | `400 Bad Request` |
+| Έγκυρο JWT με ρόλο `Admin`, αλλά σύγκρουση μοναδικού IBAN ή προστασίας τελευταίου Admin | `409 Conflict` |
+
+Η ταυτότητα του ενεργού χρήστη προέρχεται αποκλειστικά από τα επαληθευμένα JWT claims. Το `userId` στη διαδρομή δηλώνει τον χρήστη-στόχο και ελέγχεται από το service. Δεν γίνεται δεκτό `userId` από το body για να καθοριστεί ο ενεργός Admin. Κάθε endpoint πρέπει να έχει `[Authorize(Roles = "Admin")]`.
+
+#### Επιβεβαίωση πριν από τα επόμενα tickets
+
+Το ζευγάρι επιβεβαιώνει το παραπάνω MVP συμβόλαιο ή καταγράφει συγκεκριμένες αλλαγές εδώ πριν ξεκινήσουν τα KAN-52, KAN-53, KAN-54 και KAN-55. Το KAN-51 αφορά σχεδιασμό και τεκμηρίωση· οι διαδρομές παραπάνω δεν δηλώνουν ότι έχουν ήδη υλοποιηθεί.
 
 ---
 
