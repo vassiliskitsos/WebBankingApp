@@ -31,8 +31,11 @@ public sealed class DatabaseSchemaTests : IClassFixture<PostgresFixture>, IAsync
 
         var pending = await db.Database.GetPendingMigrationsAsync();
 
+        var applied = await db.Database.GetAppliedMigrationsAsync();
+
         Assert.Empty(pending);
-        Assert.Contains(await db.Database.GetAppliedMigrationsAsync(), m => m.EndsWith("_InitialCreate"));
+        Assert.Contains(applied, m => m.EndsWith("_InitialCreate"));
+        Assert.Contains(applied, m => m.EndsWith("_AddBeneficiaries"));
     }
 
     [Fact]
@@ -65,6 +68,57 @@ public sealed class DatabaseSchemaTests : IClassFixture<PostgresFixture>, IAsync
 
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => other.SaveChangesAsync());
         AssertUniqueViolation(ex, "IX_Accounts_Iban");
+    }
+
+    [Fact]
+    public async Task BeneficiaryIndexes_AreApplied()
+    {
+        await using var db = CreateContext();
+
+        var userIdIndex = await GetIndexDefinitionAsync(db, "IX_Beneficiaries_UserId");
+        var uniqueUserIbanIndex = await GetIndexDefinitionAsync(db, "IX_Beneficiaries_UserId_Iban");
+
+        Assert.Contains("(\"UserId\")", userIdIndex);
+        Assert.Contains("UNIQUE INDEX", uniqueUserIbanIndex);
+        Assert.Contains("(\"UserId\", \"Iban\")", uniqueUserIbanIndex);
+    }
+
+    [Fact]
+    public async Task BeneficiaryIban_MustBeUniquePerUser()
+    {
+        await using var db = CreateContext();
+        var user = NewUser("beneficiary-duplicate-owner");
+        user.Beneficiaries.Add(NewBeneficiary("GR0000000000000000000000004"));
+        user.Beneficiaries.Add(NewBeneficiary("GR0000000000000000000000004"));
+        db.Users.Add(user);
+
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+
+        AssertUniqueViolation(ex, "IX_Beneficiaries_UserId_Iban");
+    }
+
+    [Fact]
+    public async Task UserWithBeneficiaries_CannotBeDeleted()
+    {
+        int userId;
+        await using (var seed = CreateContext())
+        {
+            var user = NewUser("beneficiary-delete-owner");
+            user.Beneficiaries.Add(NewBeneficiary("GR0000000000000000000000005"));
+            seed.Users.Add(user);
+            await seed.SaveChangesAsync();
+            userId = user.Id;
+        }
+
+        await using var db = CreateContext();
+        var userToDelete = await db.Users.SingleAsync(u => u.Id == userId);
+        db.Users.Remove(userToDelete);
+
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+
+        var postgres = Assert.IsType<PostgresException>(ex.InnerException);
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, postgres.SqlState);
+        Assert.Equal("FK_Beneficiaries_Users_UserId", postgres.ConstraintName);
     }
 
     [Fact]
@@ -124,6 +178,26 @@ public sealed class DatabaseSchemaTests : IClassFixture<PostgresFixture>, IAsync
         Assert.Equal(indexName, postgres.ConstraintName);
     }
 
+    private static async Task<string> GetIndexDefinitionAsync(AppDbContext db, string indexName)
+    {
+        await db.Database.OpenConnectionAsync();
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = """
+            SELECT indexdef
+            FROM pg_indexes
+            WHERE schemaname = current_schema()
+              AND tablename = 'Beneficiaries'
+              AND indexname = @indexName
+            """;
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "indexName";
+        parameter.Value = indexName;
+        command.Parameters.Add(parameter);
+
+        var definition = await command.ExecuteScalarAsync();
+        return Assert.IsType<string>(definition);
+    }
+
     private AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(_postgres.ConnectionString)
@@ -141,5 +215,11 @@ public sealed class DatabaseSchemaTests : IClassFixture<PostgresFixture>, IAsync
         Iban = iban,
         Balance = 0m,
         Currency = "EUR"
+    };
+
+    private static Beneficiary NewBeneficiary(string iban) => new()
+    {
+        Name = "Test beneficiary",
+        Iban = iban
     };
 }
