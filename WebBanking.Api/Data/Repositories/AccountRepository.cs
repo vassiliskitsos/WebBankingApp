@@ -39,7 +39,7 @@ public sealed class AccountRepository(AppDbContext db)
         return await db.Accounts
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                account => account.Iban.ToUpper() == normalized,
+                account => account.Iban == normalized,
                 cancellationToken);
     }
 
