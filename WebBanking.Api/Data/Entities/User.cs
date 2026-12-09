@@ -13,4 +13,6 @@ public class User
     public Role Role { get; set; } = Role.Customer;
 
     public ICollection<Account> Accounts { get; set; } = new List<Account>();
+
+    public ICollection<Beneficiary> Beneficiaries { get; set; } = new List<Beneficiary>();
 }
