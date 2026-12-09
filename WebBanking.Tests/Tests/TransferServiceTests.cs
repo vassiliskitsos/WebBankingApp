@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using WebBanking.Api.Data;
 using WebBanking.Api.Data.Entities;
 using WebBanking.Api.Data.Repositories;
@@ -169,6 +169,7 @@ public sealed class TransferServiceTests
 
         var repo = new InMemoryAccountRepository(source, destination);
         var txRepo = new InMemoryTransactionRepository();
+
         var uow = new RecordingUnitOfWork();
         var service = new TransferService(repo, txRepo, uow);
 

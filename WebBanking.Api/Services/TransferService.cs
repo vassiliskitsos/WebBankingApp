@@ -48,7 +48,7 @@ public sealed class TransferService(
         {
             return Result<TransactionDto>.Fail(new Error(
                 ErrorType.NotFound,
-                "Ο λογαριασμός προέλευσης δεν βρέθηκε."));
+                "Ο λογαριασμός προέλευσης δεν ανήκει στον χρήστη ή δεν βρέθηκε."));
         }
 
         var destinationAccount = await accounts.GetByIbanAsync(
@@ -92,12 +92,20 @@ public sealed class TransferService(
             var lockedSource = firstLockId == sourceAccount.Id ? firstLocked : secondLocked;
             var lockedDestination = firstLockId == destinationAccount.Id ? firstLocked : secondLocked;
 
-            if (lockedSource is null || lockedSource.UserId != userId || lockedDestination is null)
+            if (lockedSource is null || lockedSource.UserId != userId)
             {
                 await unitOfWork.RollbackAsync(cancellationToken);
                 return Result<TransactionDto>.Fail(new Error(
                     ErrorType.NotFound,
-                    "Ο λογαριασμός δεν βρέθηκε."));
+                    "Ο λογαριασμός προέλευσης δεν ανήκει στον χρήστη."));
+            }
+
+            if (lockedDestination is null)
+            {
+                await unitOfWork.RollbackAsync(cancellationToken);
+                return Result<TransactionDto>.Fail(new Error(
+                    ErrorType.NotFound,
+                    "Ο λογαριασμός προορισμού δεν βρέθηκε."));
             }
 
             if (lockedSource.Balance < request.Amount)
