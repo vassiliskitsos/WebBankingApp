@@ -4,5 +4,5 @@ namespace WebBanking.Api.Services.Interfaces;
 
 public interface ITransactionRepository
 {
-    void Add(Transaction transaction);
+  void Add(Transaction transaction);
 }

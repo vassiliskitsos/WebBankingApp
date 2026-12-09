@@ -27,6 +27,8 @@ namespace WebBanking.Api.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Transactions", x => x.Id);
+                    table.CheckConstraint("CK_Transactions_Amount_Positive", "\"Amount\" > 0");
+                    table.CheckConstraint("CK_Transactions_DifferentAccounts", "\"FromAccountId\" <> \"ToAccountId\"");
                     table.ForeignKey(
                         name: "FK_Transactions_Accounts_FromAccountId",
                         column: x => x.FromAccountId,

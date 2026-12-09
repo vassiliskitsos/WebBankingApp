@@ -462,7 +462,7 @@ public sealed class TransferServicePostgresIntegrationTests
         await using var db = CreateContext();
         var accountRepo = new AccountRepository(db);
         var txRepo = new TransactionRepository(db);
-        await using var uow = new UnitOfWork(db);
+        var uow = new UnitOfWork(db);
         var service = new TransferService(accountRepo, txRepo, uow);
 
         var result = await service.TransferAsync(

@@ -12,7 +12,7 @@ using WebBanking.Api.Data;
 namespace WebBanking.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261209101836_AddTransactions")]
+    [Migration("20261209140414_AddTransactions")]
     partial class AddTransactions
     {
         /// <inheritdoc />
@@ -132,7 +132,12 @@ namespace WebBanking.Api.Data.Migrations
 
                     b.HasIndex("ToAccountId");
 
-                    b.ToTable("Transactions");
+                    b.ToTable("Transactions", t =>
+                        {
+                            t.HasCheckConstraint("CK_Transactions_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_Transactions_DifferentAccounts", "\"FromAccountId\" <> \"ToAccountId\"");
+                        });
                 });
 
             modelBuilder.Entity("WebBanking.Api.Data.Entities.User", b =>
