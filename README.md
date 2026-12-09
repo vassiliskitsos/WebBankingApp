@@ -126,6 +126,7 @@ public interface IUnitOfWork
 - Οι repositories επιστρέφουν entities. Δεν επιστρέφουν `IQueryable`, ώστε η λογική να μην διαρρέει στο query.
 - Τα repositories δεν έχουν επιχειρησιακούς κανόνες. Ο έλεγχος υπολοίπου είναι στο service.
 - Τα repositories δεν κάνουν `SaveChanges` μόνα τους. Η αποθήκευση γίνεται μέσω του `IUnitOfWork`, ώστε πολλαπλές αλλαγές να μπαίνουν στο ίδιο transaction.
+- Το `UnitOfWork` (`Data/UnitOfWork.cs`) μοιράζεται το ίδιο scoped `AppDbContext` με τα repositories. Το `BeginAsync` ανοίγει transaction στη βάση, το `CommitAsync` κάνει `SaveChanges` και commit, και το `RollbackAsync` ακυρώνει το transaction και καθαρίζει τις αλλαγές που δεν αποθηκεύτηκαν. Το `RollbackAsync` μπορεί να κληθεί και δεύτερη φορά χωρίς σφάλμα.
 
 ### 3.5 Ροή μεταφοράς χρημάτων (US-04)
 
@@ -218,6 +219,7 @@ erDiagram
 
 - Το `Balance` ενημερώνεται στο ίδιο transaction με την εγγραφή της `TRANSACTION`. Οι `TRANSACTION` είναι το ιστορικό (ledger) και δεν τροποποιούνται ούτε διαγράφονται.
 - Το `RowVersion` είναι ο έλεγχος ταυτόχρονων ενημερώσεων, μαζί με το κλείδωμα της ενότητας 3.5.
+- Ο πίνακας `Transactions` έχει δύο check constraints: `CK_Transactions_Amount_Positive` (`Amount > 0`) και `CK_Transactions_DifferentAccounts` (`FromAccountId <> ToAccountId`). Τα foreign keys προς `Accounts` είναι `Restrict`, άρα λογαριασμός με κινήσεις δεν διαγράφεται. Το `CreatedAt` είναι `timestamp with time zone` και γράφεται μόνο σε UTC. Το `Description` έχει όριο 200 χαρακτήρων, όπως το `TransferRequest`.
 - Η λίστα ιστορικού (US-05) είναι σελιδοποιημένη (`?page=&pageSize=`), ταξινομημένη ανά `CreatedAt` φθίνουσα.
 
 ---
