@@ -188,6 +188,12 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+if (app.Environment.IsDevelopment() &&
+    builder.Configuration.GetValue("Database:AutoMigrate", true))
+{
+    await DbInitializer.InitializeAsync(app.Services, seedData: true);
+}
+
 app.Run();
 
 // Χρειάζεται για το WebApplicationFactory<Program> στα integration tests.
