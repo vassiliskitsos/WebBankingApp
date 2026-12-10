@@ -46,8 +46,8 @@ public sealed class TransfersApiTests
         var sender = await CreateUserAsync(Role.Customer);
         var recipient = await CreateUserAsync(Role.Customer);
 
-        var fromAccount = await CreateAccountAsync(sender.Id, "GR1601101250000000012300695", 500.00m);
-        var toAccount = await CreateAccountAsync(recipient.Id, "GR9608100010000001234567890", 100.00m);
+        var fromAccount = await CreateAccountAsync(sender.Id, $"GR16011012500000000{Random.Shared.Next(10000000, 99999999)}", 500.00m);
+        var toAccount = await CreateAccountAsync(recipient.Id, $"GR96081000100000000{Random.Shared.Next(10000000, 99999999)}", 100.00m);
 
         var token = await CreateTokenAsync(sender);
 
