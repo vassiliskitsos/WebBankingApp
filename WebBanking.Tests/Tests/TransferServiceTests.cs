@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using WebBanking.Api.Data;
 using WebBanking.Api.Data.Entities;
 using WebBanking.Api.Data.Repositories;
@@ -160,6 +160,42 @@ public sealed class TransferServiceTests
 
     [Theory]
     [InlineData(0)]
+    [InlineData(-5)]
+    public async Task TransferAsync_InvalidFromAccountId_ReturnsValidationError(int invalidAccountId)
+    {
+        var repo = new InMemoryAccountRepository();
+        var txRepo = new InMemoryTransactionRepository();
+        var uow = new RecordingUnitOfWork();
+        var service = new TransferService(repo, txRepo, uow);
+
+        var result = await service.TransferAsync(
+            userId: 1,
+            new TransferRequest
+            {
+                FromAccountId = invalidAccountId,
+                ToIban = "GR2000000000000000000000002",
+                Amount = 50m
+            });
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorType.Validation, result.Error!.Type);
+        Assert.Equal(0, uow.BeginCount);
+    }
+
+    [Fact]
+    public async Task TransferAsync_NullRequest_ThrowsArgumentNullException()
+    {
+        var repo = new InMemoryAccountRepository();
+        var txRepo = new InMemoryTransactionRepository();
+        var uow = new RecordingUnitOfWork();
+        var service = new TransferService(repo, txRepo, uow);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.TransferAsync(userId: 1, request: null!));
+    }
+
+    [Theory]
+    [InlineData(0)]
     [InlineData(-0.01)]
     [InlineData(-100)]
     public async Task TransferAsync_NonPositiveAmount_ReturnsValidationError(decimal invalidAmount)
@@ -169,7 +205,6 @@ public sealed class TransferServiceTests
 
         var repo = new InMemoryAccountRepository(source, destination);
         var txRepo = new InMemoryTransactionRepository();
-
         var uow = new RecordingUnitOfWork();
         var service = new TransferService(repo, txRepo, uow);
 
@@ -321,6 +356,32 @@ public sealed class TransferServiceTests
         Assert.Equal(1, uow.CommitCount);
     }
 
+    [Fact]
+    public async Task TransferAsync_CommitThrowsException_RollsBackAndRethrows()
+    {
+        var source = new Account { Id = 10, UserId = 1, Iban = "GR1000000000000000000000001", Balance = 500m, Currency = "EUR" };
+        var destination = new Account { Id = 20, UserId = 2, Iban = "GR2000000000000000000000002", Balance = 100m, Currency = "EUR" };
+
+        var repo = new InMemoryAccountRepository(source, destination);
+        var txRepo = new InMemoryTransactionRepository();
+        var uow = new RecordingUnitOfWork { ThrowOnCommit = new InvalidOperationException("DB commit failure") };
+        var service = new TransferService(repo, txRepo, uow);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.TransferAsync(
+                userId: 1,
+                new TransferRequest
+                {
+                    FromAccountId = 10,
+                    ToIban = destination.Iban,
+                    Amount = 50m
+                }));
+
+        Assert.Equal(1, uow.BeginCount);
+        Assert.Equal(0, uow.CommitCount);
+        Assert.Equal(1, uow.RollbackCount);
+    }
+
     private sealed class InMemoryAccountRepository(params Account[] seedAccounts) : IAccountRepository
     {
         private readonly List<Account> _accounts = [.. seedAccounts];
@@ -380,6 +441,7 @@ public sealed class TransferServiceTests
 
     private sealed class RecordingUnitOfWork : IUnitOfWork
     {
+        public Exception? ThrowOnCommit { get; init; }
         public int BeginCount { get; private set; }
         public int CommitCount { get; private set; }
         public int RollbackCount { get; private set; }
@@ -392,6 +454,11 @@ public sealed class TransferServiceTests
 
         public Task CommitAsync(CancellationToken cancellationToken = default)
         {
+            if (ThrowOnCommit is not null)
+            {
+                throw ThrowOnCommit;
+            }
+
             CommitCount++;
             return Task.CompletedTask;
         }
@@ -491,6 +558,73 @@ public sealed class TransferServicePostgresIntegrationTests
         Assert.Equal(destinationAccountId, savedTransaction.ToAccountId);
         Assert.Equal(125.50m, savedTransaction.Amount);
         Assert.Equal("Postgres transfer", savedTransaction.Description);
+    }
+
+    [Fact]
+    public async Task TransferAsync_AgainstRealPostgres_InsufficientBalance_RollsBackWithoutModifyingBalances()
+    {
+        int senderId;
+        int sourceAccountId;
+        string destinationIban;
+        int destinationAccountId;
+
+        await using (var seedDb = CreateContext())
+        {
+            var sender = new User { Username = $"sender-{Guid.NewGuid():N}", PasswordHash = "hash", Role = Role.Customer };
+            var receiver = new User { Username = $"receiver-{Guid.NewGuid():N}", PasswordHash = "hash", Role = Role.Customer };
+            seedDb.Users.AddRange(sender, receiver);
+            await seedDb.SaveChangesAsync();
+
+            var source = new Account
+            {
+                UserId = sender.Id,
+                Iban = $"GR{Guid.NewGuid():N}"[..27].ToUpperInvariant(),
+                Balance = 50.00m,
+                Currency = "EUR"
+            };
+            var destination = new Account
+            {
+                UserId = receiver.Id,
+                Iban = $"GR{Guid.NewGuid():N}"[..27].ToUpperInvariant(),
+                Balance = 100.00m,
+                Currency = "EUR"
+            };
+            seedDb.Accounts.AddRange(source, destination);
+            await seedDb.SaveChangesAsync();
+
+            senderId = sender.Id;
+            sourceAccountId = source.Id;
+            destinationIban = destination.Iban;
+            destinationAccountId = destination.Id;
+        }
+
+        await using var db = CreateContext();
+        var service = new TransferService(
+            new AccountRepository(db),
+            new TransactionRepository(db),
+            new UnitOfWork(db));
+
+        var result = await service.TransferAsync(
+            senderId,
+            new TransferRequest
+            {
+                FromAccountId = sourceAccountId,
+                ToIban = destinationIban,
+                Amount = 200.00m,
+                Description = "Should rollback"
+            });
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorType.Unprocessable, result.Error!.Type);
+
+        await using var verifyDb = CreateContext();
+        var unchangedSource = await verifyDb.Accounts.SingleAsync(a => a.Id == sourceAccountId);
+        var unchangedDestination = await verifyDb.Accounts.SingleAsync(a => a.Id == destinationAccountId);
+        var txExists = await verifyDb.Transactions.AnyAsync(t => t.FromAccountId == sourceAccountId);
+
+        Assert.Equal(50.00m, unchangedSource.Balance);
+        Assert.Equal(100.00m, unchangedDestination.Balance);
+        Assert.False(txExists);
     }
 
     private AppDbContext CreateContext() =>
