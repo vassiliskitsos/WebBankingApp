@@ -1,4 +1,3 @@
-
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Text;
@@ -9,15 +8,23 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using WebBanking.Tests.Infrastructure;
 
 namespace WebBanking.Tests.Tests;
 
-public class JwtValidationTests
+public class JwtValidationTests : IClassFixture<PostgresFixture>
 {
     private const string Secret =
         "test-only-secret-with-at-least-32-characters";
 
     private const string Issuer = "WebBankingApp.Tests";
+
+    private readonly PostgresFixture _postgres;
+
+    public JwtValidationTests(PostgresFixture postgres)
+    {
+        _postgres = postgres;
+    }
 
     [Fact]
     public async Task WrongIssuer_Returns401()
@@ -76,9 +83,9 @@ public class JwtValidationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory()
+    private WebApplicationFactory<Program> CreateFactory()
     {
-        return new WebApplicationFactory<Program>()
+        return new ApiFactory(_postgres.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
                 builder.UseSetting("JWT_SECRET", Secret);

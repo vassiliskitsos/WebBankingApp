@@ -21,7 +21,8 @@ public sealed class E2EApiFactory(string clientFolder, string connectionString) 
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Default"] = connectionString
+                ["ConnectionStrings:Default"] = connectionString,
+                ["Database:AutoMigrate"] = "false"
             });
         });
 
