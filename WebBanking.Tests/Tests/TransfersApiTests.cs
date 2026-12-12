@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
@@ -77,6 +77,13 @@ public sealed class TransfersApiTests
         var (senderBalance, recipientBalance) = await ReadBalancesAsync(fromAccount.Id, toAccount.Id);
         Assert.Equal(374.50m, senderBalance);
         Assert.Equal(225.50m, recipientBalance);
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var ledgerRow = await db.Transactions.AsNoTracking().SingleAsync(t => t.Id == receipt.Id);
+        Assert.Equal(fromAccount.Id, ledgerRow.FromAccountId);
+        Assert.Equal(toAccount.Id, ledgerRow.ToAccountId);
+        Assert.Equal(125.50m, ledgerRow.Amount);
     }
 
     [Fact]
@@ -185,7 +192,7 @@ public sealed class TransfersApiTests
     }
 
     [Fact]
-    public async Task PostTransfer_AccountOwnedByAnotherUser_ReturnsUnauthorizedAndLeavesBalancesUnchanged()
+    public async Task PostTransfer_AccountOwnedByAnotherUser_ReturnsNotFoundAndLeavesBalancesUnchanged()
     {
         var owner = await CreateUserAsync(Role.Customer);
         var attacker = await CreateUserAsync(Role.Customer);
@@ -208,9 +215,12 @@ public sealed class TransfersApiTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
+        await AssertErrorMessageAsync(response);
+
         var (ownerBalance, recipientBalance) = await ReadBalancesAsync(ownersAccount.Id, recipientAccount.Id);
         Assert.Equal(400m, ownerBalance);
         Assert.Equal(50m, recipientBalance);
+        Assert.Equal(0, await CountLedgerRowsAsync(ownersAccount.Id));
     }
 
     [Fact]
@@ -231,6 +241,9 @@ public sealed class TransfersApiTests
             });
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await AssertErrorMessageAsync(response);
+        Assert.Equal(300m, (await ReadBalancesAsync(fromAccount.Id, fromAccount.Id)).From);
+        Assert.Equal(0, await CountLedgerRowsAsync(fromAccount.Id));
     }
 
     [Fact]
@@ -255,14 +268,16 @@ public sealed class TransfersApiTests
             });
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        await AssertErrorMessageAsync(response);
 
         var (senderBalance, recipientBalance) = await ReadBalancesAsync(fromAccount.Id, toAccount.Id);
         Assert.Equal(25m, senderBalance);
         Assert.Equal(10m, recipientBalance);
+        Assert.Equal(0, await CountLedgerRowsAsync(fromAccount.Id));
     }
 
     [Fact]
-    public async Task PostTransfer_SameAccount_ReturnsUnprocessable()
+    public async Task PostTransfer_SameAccount_ReturnsBadRequest()
     {
         var sender = await CreateUserAsync(Role.Customer);
         var account = await CreateAccountAsync(sender.Id, "GR1601101250000000066666666", 200m);
@@ -279,6 +294,73 @@ public sealed class TransfersApiTests
             });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await AssertErrorMessageAsync(response);
+        Assert.Equal(200m, (await ReadBalancesAsync(account.Id, account.Id)).From);
+        Assert.Equal(0, await CountLedgerRowsAsync(account.Id));
+    }
+
+    [Fact]
+    public async Task PostTransfer_NonExistentSourceAccount_ReturnsNotFound()
+    {
+        var sender = await CreateUserAsync(Role.Customer);
+        var recipient = await CreateUserAsync(Role.Customer);
+        var toAccount = await CreateAccountAsync(recipient.Id, "GR9608100010000007777777777", 10m);
+        var token = await CreateTokenAsync(sender);
+
+        var response = await SendPostTransferAsync(
+            token,
+            new TransferRequest
+            {
+                FromAccountId = int.MaxValue,
+                ToIban = toAccount.Iban,
+                Amount = 5m,
+                Description = "Missing source"
+            });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await AssertErrorMessageAsync(response);
+        Assert.Equal(10m, (await ReadBalancesAsync(toAccount.Id, toAccount.Id)).To);
+    }
+
+    [Fact]
+    public async Task PostTransfer_LowercaseRecipientIbanWithSpaces_IsNormalizedAndSucceeds()
+    {
+        var sender = await CreateUserAsync(Role.Customer);
+        var recipient = await CreateUserAsync(Role.Customer);
+        var fromAccount = await CreateAccountAsync(sender.Id, "GR1601101250000000088888888", 80m);
+        var toAccount = await CreateAccountAsync(recipient.Id, "GR9608100010000008888888888", 0m);
+        var token = await CreateTokenAsync(sender);
+
+        var response = await SendPostTransferAsync(
+            token,
+            new TransferRequest
+            {
+                FromAccountId = fromAccount.Id,
+                ToIban = $"  {toAccount.Iban.ToLowerInvariant()}  ",
+                Amount = 30m
+            });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var (senderBalance, recipientBalance) = await ReadBalancesAsync(fromAccount.Id, toAccount.Id);
+        Assert.Equal(50m, senderBalance);
+        Assert.Equal(30m, recipientBalance);
+    }
+
+    // Business-rule failures return { "message": "..." } so the client can show it.
+    private static async Task AssertErrorMessageAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadFromJsonAsync<ErrorBody>();
+        Assert.False(string.IsNullOrWhiteSpace(body?.Message));
+    }
+
+    private sealed record ErrorBody(string? Message);
+
+    private async Task<int> CountLedgerRowsAsync(int accountId)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Transactions.CountAsync(t => t.FromAccountId == accountId || t.ToAccountId == accountId);
     }
 
     private static string TamperSignature(string token)
