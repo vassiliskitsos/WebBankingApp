@@ -69,7 +69,13 @@ public partial class TransferPage
         messageStore = new ValidationMessageStore(editContext);
 
         // Clear a rule error for a field as soon as the user edits that field.
-        editContext.OnFieldChanged += (_, args) => messageStore.Clear(args.FieldIdentifier);
+        // Also drop the stale server rejection / submit error banners.
+        editContext.OnFieldChanged += (_, args) =>
+        {
+            messageStore.Clear(args.FieldIdentifier);
+            rejectionMessage = null;
+            submitError = null;
+        };
     }
 
     private async Task LoadAccountsAsync()
@@ -197,10 +203,19 @@ public partial class TransferPage
                 receipt = result.Value;
                 isConfirming = false;
                 pendingRequest = null;
+                var previousFromAccountId = model.FromAccountId;
                 ResetForm();
 
                 // Balances changed: refresh them for the next transfer.
                 await LoadAccountsAsync();
+
+                // Keep the chosen source account if it still exists.
+                if (model.FromAccountId == 0 &&
+                    accounts?.Any(a => a.Id == previousFromAccountId) == true)
+                {
+                    model.FromAccountId = previousFromAccountId;
+                }
+
                 return;
             }
 
