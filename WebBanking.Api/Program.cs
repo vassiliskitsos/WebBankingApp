@@ -81,8 +81,9 @@ builder.Services.AddScoped<ITransferService, TransferService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
-// Database. The connection string is read when the context is first resolved,
-// so hosts that never touch the database (e.g. the e2e tests) start without one.
+// Database. The connection string is read when the context is first resolved.
+// In Development, DbInitializer applies migrations and demo seed data at startup
+// unless Database:AutoMigrate=false is set (e.g. in test hosts or DB-less runs).
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();

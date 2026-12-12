@@ -37,6 +37,7 @@ public sealed class DatabaseSeedTests : IClassFixture<PostgresFixture>
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
 
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        Assert.False(db.Database.HasPendingModelChanges());
 
         var users = await db.Users
             .Include(u => u.Accounts)

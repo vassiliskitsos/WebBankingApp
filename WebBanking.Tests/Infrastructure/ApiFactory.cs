@@ -14,7 +14,8 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Default"] = connectionString
+                ["ConnectionStrings:Default"] = connectionString,
+                ["Database:AutoMigrate"] = "false"
             });
         });
 

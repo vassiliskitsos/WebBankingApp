@@ -19,11 +19,11 @@ public class JwtValidationTests : IClassFixture<PostgresFixture>
 
     private const string Issuer = "WebBankingApp.Tests";
 
-    private readonly string _connectionString;
+    private readonly PostgresFixture _postgres;
 
     public JwtValidationTests(PostgresFixture postgres)
     {
-        _connectionString = postgres.ConnectionString;
+        _postgres = postgres;
     }
 
     [Fact]
@@ -85,10 +85,9 @@ public class JwtValidationTests : IClassFixture<PostgresFixture>
 
     private WebApplicationFactory<Program> CreateFactory()
     {
-        return new WebApplicationFactory<Program>()
+        return new ApiFactory(_postgres.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseSetting("ConnectionStrings:Default", _connectionString);
                 builder.UseSetting("JWT_SECRET", Secret);
                 builder.UseSetting("JWT_ISSUER", Issuer);
 
