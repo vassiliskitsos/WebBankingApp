@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Testcontainers.PostgreSql;
 using WebBanking.Api.Data;
+using WebBanking.Api.Data.Entities;
 
 namespace WebBanking.Tests.Infrastructure;
 
@@ -80,6 +81,41 @@ public sealed class E2EFixture : IAsyncLifetime
         _playwright = await Playwright.CreateAsync();
         Browser = await _playwright.Chromium.LaunchAsync();
     }
+
+    // there is no API for opening accounts yet, so tests that need money seed them in the database
+    public async Task<Account> SeedAccountAsync(string username, decimal balance, string currency = "EUR")
+    {
+        await using var scope = _api!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var user = await db.Users.SingleAsync(u => u.Username == username);
+        var account = new Account
+        {
+            UserId = user.Id,
+            Iban = NewIban(),
+            Balance = balance,
+            Currency = currency
+        };
+
+        db.Accounts.Add(account);
+        await db.SaveChangesAsync();
+        return account;
+    }
+
+    public async Task<decimal> GetBalanceAsync(int accountId)
+    {
+        await using var scope = _api!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        return await db.Accounts
+            .Where(a => a.Id == accountId)
+            .Select(a => a.Balance)
+            .SingleAsync();
+    }
+
+    // IBANs are unique and the database is shared by all E2E tests, so each one is random
+    public static string NewIban() =>
+        "GR" + string.Concat(Enumerable.Range(0, 25).Select(_ => Random.Shared.Next(10)));
 
     public async Task DisposeAsync()
     {

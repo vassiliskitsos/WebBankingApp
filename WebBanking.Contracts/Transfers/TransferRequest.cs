@@ -14,6 +14,6 @@ public sealed record TransferRequest
     [Range(0.01, 1_000_000, ErrorMessage = "Το ποσό πρέπει να είναι μεγαλύτερο από 0.")]
     public decimal Amount { get; init; }
 
-    [MaxLength(200)]
+    [MaxLength(200, ErrorMessage = "Η αιτιολογία μπορεί να έχει έως 200 χαρακτήρες.")]
     public string Description { get; init; } = string.Empty;
 }
