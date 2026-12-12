@@ -8,6 +8,7 @@ public sealed record TransferRequest
     public int FromAccountId { get; init; }
 
     [Required(ErrorMessage = "Το IBAN παραλήπτη είναι υποχρεωτικό.")]
+    [MaxLength(34)]
     public string ToIban { get; init; } = string.Empty;
 
     [Range(0.01, 1_000_000, ErrorMessage = "Το ποσό πρέπει να είναι μεγαλύτερο από 0.")]
