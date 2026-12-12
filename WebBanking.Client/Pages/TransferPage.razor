@@ -1,0 +1,137 @@
+@page "/transfer"
+<PageTitle>Μεταφορά - WebBanking</PageTitle>
+
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <h3 class="mb-3">Μεταφορά χρημάτων</h3>
+
+            @if (receipt is not null)
+            {
+                <div class="alert alert-success" role="status" data-testid="transfer-success">
+                    <p class="mb-1 fw-semibold">Η μεταφορά ολοκληρώθηκε.</p>
+                    <p class="mb-0 small">
+                        @FormatAmount(receipt.Amount) από <span class="text-break">@receipt.FromIban</span>
+                        προς <span class="text-break">@receipt.ToIban</span>.
+                    </p>
+                </div>
+            }
+
+            @if (isLoadingAccounts)
+            {
+                <div class="d-flex align-items-center gap-2 text-muted" role="status" aria-live="polite">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    <span>Φόρτωση λογαριασμών...</span>
+                </div>
+            }
+            else if (accountsError is not null)
+            {
+                <div class="alert alert-danger" role="alert">
+                    <p class="mb-2">@accountsError</p>
+                    @if (!isUnauthorized)
+                    {
+                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="LoadAccountsAsync">Δοκιμή ξανά</button>
+                    }
+                </div>
+            }
+            else if (accounts is null || accounts.Count == 0)
+            {
+                <div class="alert alert-info" role="status">Δεν έχετε λογαριασμό από τον οποίο να γίνει μεταφορά.</div>
+            }
+            else
+            {
+                @if (rejectionMessage is not null)
+                {
+                    <div class="alert alert-warning" role="alert" data-testid="transfer-rejected">
+                        <p class="mb-1 fw-semibold">Η μεταφορά δεν έγινε.</p>
+                        <p class="mb-0">@rejectionMessage</p>
+                    </div>
+                }
+
+                @if (submitError is not null)
+                {
+                    <div class="alert alert-danger" role="alert" data-testid="transfer-error">@submitError</div>
+                }
+
+                @if (isConfirming)
+                {
+                    <div class="card shadow-sm" data-testid="transfer-confirmation">
+                        <div class="card-body">
+                            <h5 class="card-title">Επιβεβαίωση μεταφοράς</h5>
+                            <dl class="row mb-3">
+                                <dt class="col-sm-4">Από</dt>
+                                <dd class="col-sm-8 text-break">@SelectedAccount?.Iban</dd>
+                                <dt class="col-sm-4">Προς</dt>
+                                <dd class="col-sm-8 text-break">@pendingRequest!.ToIban</dd>
+                                <dt class="col-sm-4">Ποσό</dt>
+                                <dd class="col-sm-8">@FormatAmount(pendingRequest.Amount) @SelectedAccount?.Currency</dd>
+                                @if (!string.IsNullOrEmpty(pendingRequest.Description))
+                                {
+                                    <dt class="col-sm-4">Αιτιολογία</dt>
+                                    <dd class="col-sm-8 text-break">@pendingRequest.Description</dd>
+                                }
+                            </dl>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-primary" data-testid="confirm-transfer"
+                                        disabled="@isSubmitting" @onclick="ConfirmAsync">
+                                    @if (isSubmitting)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                        <span>Γίνεται μεταφορά...</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Επιβεβαίωση</span>
+                                    }
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" data-testid="back-to-form"
+                                        disabled="@isSubmitting" @onclick="BackToForm">Πίσω</button>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <EditForm EditContext="editContext" OnSubmit="HandleSubmit">
+                        <DataAnnotationsValidator />
+
+                        <div class="mb-3">
+                            <label for="fromAccount" class="form-label">Από λογαριασμό</label>
+                            <InputSelect id="fromAccount" class="form-select" @bind-Value="model.FromAccountId">
+                                <option value="0">Επιλέξτε λογαριασμό</option>
+                                @foreach (var account in accounts)
+                                {
+                                    <option value="@account.Id">@account.Iban (@FormatAmount(account.Balance) @account.Currency)</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="@(() => model.FromAccountId)" class="text-danger small" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="toIban" class="form-label">IBAN παραλήπτη</label>
+                            <InputText id="toIban" class="form-control" @bind-Value="model.ToIban"
+                                       placeholder="π.χ. GR1601101250000000012300695" autocomplete="off" />
+                            <ValidationMessage For="@(() => model.ToIban)" class="text-danger small" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="amount" class="form-label">Ποσό</label>
+                            <InputNumber id="amount" class="form-control" @bind-Value="model.Amount"
+                                         step="0.01" min="0.01" placeholder="0.00" />
+                            <ValidationMessage For="@(() => model.Amount)" class="text-danger small" />
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="description" class="form-label">Αιτιολογία (προαιρετικά)</label>
+                            <InputTextArea id="description" class="form-control" rows="2" maxlength="200"
+                                           @bind-Value="model.Description" />
+                            <ValidationMessage For="@(() => model.Description)" class="text-danger small" />
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">Συνέχεια</button>
+                    </EditForm>
+                }
+            }
+        </div>
+    </div>
+</div>
